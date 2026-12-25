@@ -1,5 +1,6 @@
 {
   "name": "tc001-christmas",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22.18" },

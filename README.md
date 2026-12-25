@@ -37,3 +37,7 @@ With Node.js 22.18 or newer, run `node build.ts` to regenerate the clock files a
 ### How the animations fit
 
 AWTRIX NG keeps the compressed GIF in memory while it plays. The [encoder](src/gif.ts) stores just the rectangle that changed between frames. That keeps each animation under 25 KiB. During a fade, the incoming script shows its first frame until the clock can free the previous GIF.
+
+## License
+
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) covers the code, animations and documentation. Copyright © 2026 Drew Hoover.
