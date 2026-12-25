@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Watch six Christmas animations on a 32 × 8 LED display, or download them for a Ulanzi TC001 running AWTRIX NG.">
+<title>Christmas on the TC001</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#181825; color:#cdd6f4; font:1rem system-ui,sans-serif; color-scheme:dark }
+  main { width:min(94%,960px); margin:clamp(1rem,4vw,3rem) auto }
+  header, nav, .row, .controls { display:flex; align-items:center; gap:.55rem }
+  header { justify-content:space-between; margin:0 0 1.3rem; flex-wrap:wrap }
+  h1 { font-size:clamp(1.08rem,4vw,1.4rem); letter-spacing:-.035em; margin:0 }
+  small, output, .num { font: .8rem ui-monospace,monospace; color:#a6adc8 }
+  nav { gap:.25rem; padding:.2rem; background:#10101a; border-radius:.7rem }
+  button, select { font:inherit; font-size:.88rem; color:inherit; border:none; border-radius:.5rem; padding:.5rem .75rem; cursor:pointer; background:#29293e }
+  nav button { background:transparent; color:#a6adc8 }
+  button:hover, select:hover { background:#39394c }
+  #play { min-width:5.5rem }
+  nav button[aria-pressed=true] { background:#3a3a56; color:#eeeefa }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:2px solid #94e2d5; outline-offset:2px }
+  #faces { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.45rem 1.65rem }
+  #faces.single { display:block }
+  h2 { display:flex; gap:.7rem; align-items:center; font-size:.98rem; font-weight:550; letter-spacing:-.02em; margin:0 0 .6rem }
+  .num { color:#95bdbf }
+  canvas { display:block; width:100%; padding:2%; border-radius:.8rem; background:#090910; box-shadow:0 1px #ffffff14,inset 0 1px 2px #05050a }
+  .row { margin-top:.24rem }
+  .row button { padding:.2rem; background:transparent; color:#a6adc8; width:1.65rem; height:1.8rem }
+  .row button:hover { color:#94e2d5 }
+  svg { display:block; width:100%; height:100%; fill:currentColor }
+  output { min-width:3.2em; text-align:right }
+  input { appearance:none; flex:1; min-width:0; margin:0; height:1.7rem; cursor:pointer;
+    background:linear-gradient(to right,#86b5b3 var(--played),#3b3d54 var(--played)) center / 100% 3px no-repeat }
+  input::-webkit-slider-thumb { appearance:none; width:.72rem; height:.72rem; border-radius:50%; background:#a7d1cd }
+  input::-moz-range-thumb { width:.72rem; height:.72rem; border:0; border-radius:50%; background:#a7d1cd }
+  #choose { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1.2rem }
+  #choose button[aria-pressed=true] { background:#94c7c2; color:#181825 }
+  footer { display:flex; flex-wrap:wrap; gap:.6rem 1.25rem; margin-top:1.65rem; font-size:.88rem }
+  footer a { color:#94c7c2; text-underline-offset:.2em }
+  footer a:hover { color:#94e2d5 }
+  [hidden] { display:none !important }
+  @media(max-width:680px) {
+    main { width:92% }
+    header { margin-bottom:1rem; gap:.75rem }
+    .controls { gap:.4rem }
+    button, select { padding:.45rem .6rem }
+    #faces { grid-template-columns:1fr; gap:1.25rem }
+  }
+</style>
+<main>
+  <header><h1>Christmas on the TC001</h1><small>32 × 8 · 30s each</small></header>
+  <header>
+    <nav aria-label="Preview">
+      <button id="all" aria-pressed="true">All six</button>
+      <button id="one" aria-pressed="false">Rotation</button>
+    </nav>
+    <div class="controls">
+      <button id="start">↺ From start</button>
+      <button id="play">Pause all</button>
+      <select id="rate" aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
+    </div>
+  </header>
+  <div id="faces"></div>
+  <div id="choose" hidden></div>
+  <footer>
+    <a href="https://github.com/DrewHoo/tc001-christmas#put-them-on-your-clock">Install on your clock</a>
+    <a href="https://github.com/DrewHoo/tc001-christmas">Source on GitHub</a>
+  </footer>
+</main>
+<template>
+  <section>
+    <h2><span class="num"></span><span></span></h2>
+    <canvas width="640" height="160" role="img"></canvas>
+    <div class="row">
+      <button><svg viewBox="0 0 24 24"><path/></svg></button>
+      <input type="range" min="0" max="29.99" step=".01">
+      <output></output>
+    </div>
+  </section>
+</template>
+<img hidden id="sheet" src="frames.png" alt="">
+<script>
+  const names = ['Santa and eight reindeer','The snowman comes to life','Christmas lights flicker on',
+    'Up the Christmas tree','A train full of Christmas trees','A mouse steals Santa’s cookie']
+  const descriptions = [
+    'Eight reindeer gallop past. Santa drops a present on each of four rooftops.',
+    'Two kids roll snowballs together. They toss up a hat and the snowman waves and hops.',
+    'Lights flicker on along two snowy roofs, then spiral up the tree between the houses.',
+    'The view climbs from wrapped presents past sparkling glass ornaments to a golden star.',
+    'A steam train carrying Christmas trees stops at a snowy station and pulls away.',
+    'A mouse drags a cookie away from the fireplace and comes back for the crumbs.',
+  ]
+  const $ = id => document.getElementById(id)
+  const sheet = $('sheet')
+  const autoplay = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  let rotation = false, current = 0, last = 0, hold = 1.8
+  const duration = 30, fade = 4.8
+  const cells = new Path2D()
+  for (let i = 0; i < 256; i++) cells.roundRect(20*(i%32)+1, 20*Math.floor(i/32)+1,18,18,2.5)
+
+  const faces = names.map((name,i) => {
+    const el = document.querySelector('template').content.firstElementChild.cloneNode(true)
+    $('faces').append(el)
+    el.querySelector('.num').textContent = '0'+(i+1)
+    el.querySelector('h2 span:last-child').textContent = name
+    const canvas = el.querySelector('canvas')
+    canvas.setAttribute('aria-label', descriptions[i])
+    const ctx = canvas.getContext('2d')
+    ctx.imageSmoothingEnabled = false
+    ctx.clip(cells)
+    const toggle = el.querySelector('button'), seek = el.querySelector('input'), clock = el.querySelector('output')
+    const choose = document.createElement('button')
+    choose.textContent = '0'+(i+1)+'  '+name
+    $('choose').append(choose)
+    const face = { el, ctx, toggle, seek, clock, choose, time:[18.45,19.3,21,13.7,9.7,7.7][i], running:autoplay }
+    toggle.onclick = () => { face.running = !face.running; sync() }
+    seek.setAttribute('aria-label', 'Time: '+name)
+    seek.oninput = () => { face.time = +seek.value; face.running = false; sync() }
+    choose.onclick = () => { current = i; face.time = 0; face.running = true; sync() }
+    return face
+  })
+
+  function visible() { return rotation ? [faces[current]] : faces }
+  function sync() {
+    hold = 0
+    $('all').setAttribute('aria-pressed', !rotation)
+    $('one').setAttribute('aria-pressed', rotation)
+    $('faces').classList.toggle('single',rotation)
+    $('choose').hidden = !rotation
+    $('play').textContent = (visible().some(f => f.running) ? 'Pause' : 'Play') + (rotation ? '' : ' all')
+    faces.forEach((f,i) => {
+      f.el.hidden = rotation && current !== i
+      f.choose.setAttribute('aria-pressed', i === current)
+      f.toggle.setAttribute('aria-label',(f.running ? 'Pause ' : 'Play ')+names[i])
+      f.toggle.querySelector('path').setAttribute('d',f.running ? 'M6 4h4v16H6zm8 0h4v16h-4z' : 'M6 3v18l14-9z')
+    })
+    paint()
+  }
+  function paint() {
+    if (!sheet.naturalWidth) return
+    const fps = sheet.naturalHeight / 8 / duration
+    faces.forEach((f,i) => {
+      if (f.el.hidden) return
+      const seconds = Math.min(duration - 1/fps, f.time)
+      const n = Math.floor(seconds*fps)
+      const mix = rotation ? Math.max(0,(f.time-duration)/fade) : Math.max(0,(f.time-28.6)/1.4)
+      if (f.frame === n && f.mix === mix) return
+      f.frame = n
+      f.mix = mix
+      const ctx = f.ctx
+      ctx.clearRect(0,0,640,160)
+      ctx.drawImage(sheet,i*32,n*8,32,8,0,0,640,160)
+      if (mix) {
+        ctx.globalAlpha = mix*mix*(3-2*mix)
+        ctx.drawImage(sheet,(rotation ? (i+1)%6 : i)*32,0,32,8,0,0,640,160)
+        ctx.globalAlpha = 1
+      }
+      f.seek.value = seconds
+      f.seek.style.setProperty('--played', (seconds/duration*100)+'%')
+      f.clock.value = '0:'+String(Math.floor(Math.min(duration,f.time))).padStart(2,'0')
+    })
+  }
+  function tick(now) {
+    const dt = last ? Math.min(0.15,(now-last)/1000) : 0
+    last = now
+    if (hold > 0) hold -= dt
+    else if (!document.hidden && visible().some(f => f.running)) {
+      for (const f of visible()) {
+        if (!f.running) continue
+        f.time += dt * Number($('rate').value)
+        if (!rotation) f.time %= duration
+        else if (f.time >= duration + fade) {
+          current = (current+1)%6
+          faces[current].time = f.time - duration - fade
+          faces[current].running = true
+          f.time = 0
+          sync()
+        }
+      }
+      paint()
+    }
+    requestAnimationFrame(tick)
+  }
+  $('play').onclick = () => {
+    const run = !visible().some(f => f.running)
+    visible().forEach(f => f.running = run)
+    sync()
+  }
+  $('start').onclick = () => { visible().forEach(f => { f.time = 0; f.running = true }); sync() }
+  $('one').onclick = () => { if (!rotation) { rotation = true; current = 0; $('start').click() } }
+  $('all').onclick = () => {
+    if (!rotation) return
+    if (faces[current].time >= duration) faces[current].time = 0
+    rotation = false
+    sync()
+  }
+  sheet.decode().then(() => {
+    sync()
+    hold = 1.8
+    requestAnimationFrame(tick)
+  })
+</script>
+</html>
